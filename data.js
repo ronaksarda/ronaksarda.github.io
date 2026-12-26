@@ -3,7 +3,7 @@ window.SITE = {
     discord: 'ronaksarda',
     email: 'rockysarda18@gmail.com',
     phone: '+91 93904 17137',
-    resume: 'assets/resume/Ronak_Sarda_Resume.pdf?v=20261226b',
+    resume: 'assets/resume/Ronak_Sarda_Resume.pdf?v=20261226c',
 
     links: [
         { k: 'GitHub', v: '@ronaksarda', href: 'https://github.com/ronaksarda' },
@@ -283,6 +283,7 @@ window.SITE = {
 
     certs: [
         { id: 'hackerrank', title: 'HackerRank Orchestrate · #329', by: 'HackerRank · Jun 2026' },
+        { id: 'github-foundations', title: 'GitHub Foundations', by: 'Microsoft · Dec 2026' },
         { id: 'microsoft-learn', title: 'Applied Skills: Agents in Microsoft Foundry', by: 'Microsoft · Jun 2026' },
         { id: 'ecsoc-appreciation', title: "ECSoC '26 · Rank 138", by: 'Elite Coders · 2026' },
         { id: '7B', title: 'Open-source contribution · Kepler', by: '7Blocks · Sep 2026' },
