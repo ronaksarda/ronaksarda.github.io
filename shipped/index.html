@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shipped: your year in code</title>
+<meta name="description" content="Type your GitHub username and watch your year back. No login.">
+<meta property="og:title" content="Shipped: your year in code">
+<meta property="og:description" content="Every day you built something this year, in one story. No login.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@50..150,400..900&display=swap">
+<style>
+:root { --bg: #3b1249; --fg: #fbe9ff; --hi: #ff9e3d; }
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body { background: var(--bg); color: var(--fg); font: 450 1.0625rem/1.45 Anybody, system-ui, sans-serif; transition: background-color .45s, color .45s; }
+canvas { position: fixed; inset: 0; width: 100%; height: 100%; }
+main { position: relative; min-height: 100%; }
+button, input, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 3px solid var(--hi); outline-offset: 3px; }
+h1 { font-weight: 850; font-stretch: 125%; line-height: 1; letter-spacing: -.02em; text-wrap: balance; }
+a { color: inherit; }
+
+#start { max-width: 34rem; padding: clamp(2rem, 8vh, 5rem) 1.5rem 3rem; }
+#start h1 { font-size: clamp(2.6rem, 9vw, 4.2rem); }
+#start > p { margin: 1rem 0 2rem; }
+label { display: block; margin: 1.1rem 0 .35rem; font-weight: 650; }
+.hint { font-size: .9375rem; opacity: .85; font-weight: 450; }
+input, textarea { width: 100%; padding: .75rem .85rem; background: #ffffff14; border: 2px solid #ffffff80; border-radius: 4px; }
+textarea { min-height: 7rem; resize: vertical; }
+#err { margin-top: 1rem; font-weight: 650; color: var(--hi); }
+.btn { min-height: 44px; padding: .7rem 1.2rem; border: 2px solid var(--fg); border-radius: 4px; background: none; font-weight: 700; cursor: pointer; text-decoration: none; display: inline-block; }
+.btn.main { background: var(--fg); color: var(--bg); }
+#go { margin: 1.5rem 0; }
+
+#story { height: 100dvh; overflow: hidden; cursor: pointer; }
+#bars { position: absolute; top: 14px; left: 20px; right: 20px; display: flex; gap: 4px; }
+#bars i { flex: 1; height: 4px; background: currentColor; opacity: .25; }
+#bars i.on { opacity: 1; }
+#slide { position: absolute; top: 48px; left: 24px; right: 24px; max-height: calc(100% - 140px); overflow: hidden auto; outline: none; }
+#slide h1 { font-size: clamp(2.3rem, 11vw, 3.6rem); }
+#slide p { margin-top: .8rem; max-width: 32ch; font-size: 1.125rem; }
+#slide ul { list-style: none; padding: 0; margin-top: 1rem; }
+#slide li { padding: .4rem 0; font-weight: 650; overflow-wrap: anywhere; }
+#slide .acts { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1.2rem; }
+#nav { position: absolute; left: 24px; right: 24px; bottom: 18px; display: flex; justify-content: space-between; }
+@media (min-width: 800px) {
+  #slide { top: 18vh; left: 6vw; right: auto; width: 40vw; }
+  #slide h1 { font-size: clamp(3rem, 5.4vw, 5.6rem); }
+}
+@media (prefers-reduced-motion: reduce) { body { transition: none; } }
+</style>
+</head>
+<body>
+<canvas id="c" aria-hidden="true"></canvas>
+<main>
+  <form id="start">
+    <h1>See what you shipped this year</h1>
+    <p>Type your usernames and get your year as a story you can send to anyone. No login, no password.</p>
+    <label for="gh">GitHub username</label>
+    <input id="gh" name="gh" required autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="39">
+    <label for="dev">DEV username <span class="hint">(optional)</span></label>
+    <input id="dev" name="dev" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="40">
+    <label for="cf">Codeforces handle <span class="hint">(optional)</span></label>
+    <input id="cf" name="cf" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="24">
+    <label for="w">Wins, one per line <span class="hint">(optional, up to 5)</span></label>
+    <textarea id="w" name="w" aria-describedby="wh" maxlength="600"></textarea>
+    <p class="hint" id="wh">New job, hackathon, certificate. LinkedIn doesn't let sites read your profile, so add those here.</p>
+    <p id="err" role="alert" hidden></p>
+    <button class="btn main" id="go">Show my year</button>
+    <p class="hint">Usernames go to GitHub, DEV, Codeforces and a free service that reads GitHub's public contribution graph. Your wins are stored only in your link, so anyone with the link can read them.</p>
+  </form>
+  <section id="story" hidden aria-label="Your year">
+    <div id="bars" aria-hidden="true"></div>
+    <div id="slide" tabindex="-1" aria-live="polite"></div>
+    <div id="nav"><button class="btn" id="back">Back</button><button class="btn main" id="next">Next</button></div>
+  </section>
+</main>
+<script src="stats.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const YEAR = new Date(Date.now() - 31 * 864e5).getFullYear(); // January still shows the year that just ended
+const TODAY = new Date().toISOString().slice(0, 10);
+const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const INKS = [['#3b1249', '#fbe9ff', '#ff9e3d'], ['#f5b91f', '#2b1200', '#b3121a'], ['#0b5d45', '#e9fff2', '#f7d046'],
+  ['#a9d8f7', '#0a2342', '#c42d10'], ['#f7a8c4', '#3a0a22', '#1a3fe0'], ['#2036c9', '#f2f4ff', '#ffb3d1']];
+const still = matchMedia('(prefers-reduced-motion: reduce)');
+const n = (x) => x.toLocaleString('en');
+const s_ = (x, word) => `${n(x)} ${word}${x === 1 ? '' : 's'}`;
+const nice = (d) => `${+d.slice(8)} ${MONTHS[+d.slice(5, 7) - 1]}`;
+
+// ---------- data ----------
+async function get(url) {
+  const r = await fetch(url, { signal: AbortSignal.timeout(20000) });
+  if (!r.ok) throw Object.assign(new Error(r.status), { status: r.status });
+  return r.json();
+}
+async function load({ gh, dev, cf }) {
+  const u = encodeURIComponent(gh), range = `${YEAR}-01-01..${YEAR}-12-31`;
+  const missed = [];
+  const optional = (name, p) => p.catch(() => { missed.push(name); return null; });
+  const [graph, user, repos, prs, posts, subs] = await Promise.all([
+    get(`https://github-contributions-api.jogruber.de/v4/${u}?y=${YEAR}`),
+    optional('your GitHub name', get(`https://api.github.com/users/${u}`)),
+    optional('repos', get(`https://api.github.com/users/${u}/repos?per_page=100&sort=created`)),
+    optional('pull requests', get(`https://api.github.com/search/issues?q=author:${u}+type:pr+is:merged+merged:${range}&per_page=1`)),
+    dev ? optional('DEV posts', get(`https://dev.to/api/articles?username=${encodeURIComponent(dev)}&per_page=1000`)) : null,
+    cf ? optional('Codeforces', get(`https://codeforces.com/api/user.status?handle=${encodeURIComponent(cf)}&from=1&count=5000`)) : null,
+  ]);
+  const inYear = (d) => d && d.startsWith(String(YEAR));
+  return {
+    name: user?.name || gh, stats: yearStats(graph.contributions, TODAY), missed,
+    repos: repos?.filter((r) => !r.fork && inYear(r.created_at)),
+    prs: prs?.total_count,
+    posts: posts?.filter((p) => inYear(p.published_at)),
+    solved: subs ? codeforcesSolved(subs.result, YEAR) : null,
+  };
+}
+
+// ---------- the 365 blocks: one per day, they rearrange to draw each answer ----------
+const ctx = $('c').getContext('2d');
+let blocks = [], from = [], plan = null, raf = 0, began = 0;
+function area() {
+  const W = innerWidth, H = innerHeight;
+  return W >= 800 ? { x: W * .52, y: H * .14, w: W * .42, h: H * .68 } : { x: 24, y: H * .5, w: W - 48, h: H * .5 - 92 };
+}
+function grid(a, count) {
+  let cols = 1;
+  while (Math.floor(a.h / (a.w / cols)) * cols < count) cols++;
+  const cell = a.w / cols;
+  return (i) => [a.x + (i % cols + .5) * cell, a.y + (Math.floor(i / cols) + .5) * cell, cell];
+}
+function stacks(a, groups, keyOf, picked, days) {
+  const seen = Array(groups).fill(0), tall = Math.max(...days.reduce((c, d) => (d.count && c[keyOf(d)]++, c), Array(groups).fill(0)), 1);
+  const colW = a.w / groups; let per = 1;
+  while (Math.ceil(tall / per) * (colW * .86 / per) > a.h) per++;
+  const cell = colW * .86 / per;
+  return days.map((d) => {
+    if (!d.count) return [a.x + a.w / 2, a.y + a.h, 0, 0, false];
+    const g = keyOf(d), k = seen[g]++;
+    return [a.x + g * colW + (k % per + .5) * cell, a.y + a.h - (Math.floor(k / per) + .5) * cell, cell * .88, g === picked ? 1 : .55, g === picked];
+  });
+}
+const LAYOUT = {
+  year(a, s) { const at = grid(a, s.days.length); return s.days.map((d, i) => { const [x, y, c] = at(i); return [x, y, c * .86, d.count ? .45 + .55 * Math.min(1, d.count / 8) : .16, d.count > 0]; }); },
+  size(a, s) { const at = grid(a, s.days.length), m = s.top?.count || 1; return s.days.map((d, i) => { const [x, y, c] = at(i); return [x, y, d.count ? c * (.35 + 1.5 * Math.sqrt(d.count / m)) : c * .12, d.count ? .9 : .4, d === s.top]; }); },
+  piles(a, s) { const order = s.days.map((d, i) => i).sort((p, q) => (s.days[q].count > 0) - (s.days[p].count > 0) || p - q), at = grid(a, s.days.length), out = []; order.forEach((i, k) => { const [x, y, c] = at(k), on = s.days[i].count > 0; out[i] = [x, y, on ? c * .92 : c * .3, on ? 1 : .5, on]; }); return out; },
+  streak(a, s) { const at = grid(a, s.days.length); return s.days.map((d, i) => { const [x, y, c] = at(i), on = i >= s.streak.from && i <= s.streak.to; return [x, y, on ? c * .98 : c * .3, on ? 1 : .4, on]; }); },
+  weekday: (a, s) => stacks(a, 7, (d) => weekday(d.date), s.weekday, s.days),
+  month: (a, s) => stacks(a, 12, (d) => +d.date.slice(5, 7) - 1, s.month, s.days),
+  // out of the way when the words need the room
+  floor(a, s) { const W = innerWidth, wide = W >= 800, c = (wide ? W : W - 48) / s.days.length; return s.days.map((d, i) => [(wide ? 0 : 24) + (i + .5) * c, innerHeight - (wide ? 0 : 84) - Math.min(d.count, 20) * (wide ? 5 : 1.5), c, d.count ? 1 : 0, true]); },
+};
+function arrange(kind, s) {
+  plan = LAYOUT[kind](area(), s);
+  if (blocks.length !== plan.length) blocks = plan.map((p) => [p[0], p[1], 0, 0]);
+  from = blocks.map((b) => [...b]); began = performance.now();
+  cancelAnimationFrame(raf); tick();
+}
+function tick() {
+  const dpr = devicePixelRatio || 1, W = innerWidth, H = innerHeight, c = $('c');
+  if (c.width !== Math.round(W * dpr) || c.height !== Math.round(H * dpr)) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+  const age = still.matches ? Infinity : performance.now() - began;
+  blocks.forEach((b, i) => {
+    const p = plan[i], t = Math.max(0, Math.min(1, (age - i * .6) / 600)), ease = 1 - (1 - t) ** 3;
+    for (let k = 0; k < 4; k++) b[k] = from[i][k] + (p[k] - from[i][k]) * ease;
+    ctx.globalAlpha = b[3]; ctx.fillStyle = p[4] ? ink[2] : ink[1];
+    ctx.fillRect(b[0] - b[2] / 2, b[1] - b[2] / 2, b[2], b[2]);
+  });
+  if (age < 600 + blocks.length * .6) raf = requestAnimationFrame(tick);
+}
+
+// ---------- slides ----------
+let ink = INKS[0], slides = [], at = 0, data = null;
+function buildSlides(d, wins) {
+  const s = d.stats, out = [], add = (draw, title, text, list) => out.push({ draw, title, text, list });
+  const type = builderType(s, d.repos?.length || 0);
+  add('year', `${d.name}, this was your ${YEAR}`, 'Each square is one day. The bright ones are days you built something on GitHub.');
+  if (s.total) {
+    add('size', `${n(s.total)} contributions`, `Your biggest day was ${nice(s.top.date)}, with ${n(s.top.count)}.`);
+    add('piles', `You showed up on ${s_(s.active, 'day')}`, `That leaves ${s_(s.days.length - s.active, 'quiet day')}. Rest counts too.`);
+    if (s.streak.len > 1) add('streak', `${s.streak.len} days in a row`, `Your longest streak ran from ${nice(s.days[s.streak.from].date)} to ${nice(s.days[s.streak.to].date)}.`);
+    add('weekday', `${DAYS[s.weekday]} was your day`, `You built something on ${s_(s.byWeekday[s.weekday], DAYS[s.weekday])}.`);
+    add('month', `${MONTHS[s.month]} was your busiest month`, `You were active on ${s.byMonth[s.month]} of its days.`);
+  } else add('year', 'A quiet year on GitHub', 'No public contributions showed up. Private work only appears if you turn it on in your GitHub profile settings.');
+  if (d.repos?.length) {
+    const langs = {}; d.repos.forEach((r) => r.language && (langs[r.language] = (langs[r.language] || 0) + 1));
+    const top = Object.entries(langs).sort((a, b) => b[1] - a[1]).slice(0, 4);
+    const star = [...d.repos].sort((a, b) => b.stargazers_count - a.stargazers_count)[0];
+    add('floor', `${s_(d.repos.length, 'new repo')}`, star.stargazers_count ? `${star.name} got the most stars: ${n(star.stargazers_count)}.` : 'Main language in each:', top.map(([l, c]) => `${l}: ${s_(c, 'repo')}`));
+  }
+  if (d.prs) add('floor', `${s_(d.prs, 'pull request')} merged`, 'All in public repos.');
+  if (d.posts?.length) {
+    const best = [...d.posts].sort((a, b) => b.public_reactions_count + b.comments_count - a.public_reactions_count - a.comments_count)[0];
+    add('floor', `${s_(d.posts.length, 'post')} on DEV`, 'People reacted most to:', [best.title, `${s_(best.public_reactions_count, 'reaction')}, ${s_(best.comments_count, 'comment')}`]);
+  }
+  if (d.solved) add('floor', `${s_(d.solved, 'problem')} solved on Codeforces`, 'Each one counted once, however many tries it took.');
+  if (wins.length) add('floor', 'And the big ones', '', wins);
+  if (s.total) add('piles', type[0], type[1]);
+  add('year', `That was ${YEAR}`, d.missed.length ? `Couldn't load: ${d.missed.join(', ')}. Reload in a minute to try again.` : 'Send it to someone who watched you build it.');
+  out.at(-1).end = true;
+  return out;
+}
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; return e; };
+function show(i) {
+  at = Math.max(0, Math.min(i, slides.length - 1));
+  const sl = slides[at], box = $('slide');
+  ink = INKS[at % INKS.length];
+  ['--bg', '--fg', '--hi'].forEach((v, k) => document.documentElement.style.setProperty(v, ink[k]));
+  const h = el('h1', sl.title); box.replaceChildren(h);
+  // long words (or long names) shrink to fit instead of breaking in half
+  for (let px = parseFloat(getComputedStyle(h).fontSize); h.scrollWidth > h.clientWidth && px > 16; px -= 2) h.style.fontSize = px + 'px';
+  if (sl.text) box.append(el('p', sl.text));
+  if (sl.list) { const ul = el('ul'); sl.list.forEach((t) => ul.append(el('li', t))); box.append(ul); }
+  if (sl.end) {
+    const acts = el('div', '', 'acts'), copy = el('button', 'Copy link', 'btn main'), img = el('button', 'Save image', 'btn'), mine = el('a', 'Make yours', 'btn');
+    copy.onclick = async () => { try { await navigator.clipboard.writeText(location.href); copy.textContent = 'Link copied'; } catch { prompt('Copy this link', location.href); } };
+    img.onclick = saveImage; mine.href = location.pathname;
+    acts.append(copy, img, mine); box.append(acts);
+  }
+  $('bars').replaceChildren(...slides.map((_, k) => el('i', '', k <= at ? 'on' : '')));
+  $('back').style.visibility = at ? '' : 'hidden'; $('next').style.visibility = sl.end ? 'hidden' : '';
+  arrange(sl.draw, data.stats);
+}
+function saveImage() {
+  const c = document.createElement('canvas'), g = c.getContext('2d'), s = data.stats, [bg, fg, hi] = INKS[0];
+  c.width = 1080; c.height = 1350;
+  g.fillStyle = bg; g.fillRect(0, 0, 1080, 1350);
+  LAYOUT.year({ x: 70, y: 330, w: 940, h: 590 }, s).forEach(([x, y, z, a, on]) => { g.globalAlpha = a; g.fillStyle = on ? hi : fg; g.fillRect(x - z / 2, y - z / 2, z, z); });
+  g.globalAlpha = 1; g.fillStyle = fg;
+  const put = (t, y, px, w) => { do g.font = `${w} ${px}px Anybody, sans-serif`; while (g.measureText(t).width > 940 && --px > 20); g.fillText(t, 70, y); };
+  put(data.name, 160, 84, 850); put(`shipped ${YEAR}`, 250, 84, 850);
+  const lines = [`${n(s.total)} contributions on ${s_(s.active, 'day')}`, s.streak.len > 1 && `${s.streak.len} days in a row`, data.repos?.length && s_(data.repos.length, 'new repo'), data.prs && `${s_(data.prs, 'pull request')} merged`].filter(Boolean);
+  lines.forEach((t, i) => put(t, 1010 + i * 62, 46, 650));
+  put(location.host + location.pathname, 1290, 30, 450);
+  c.toBlob((b) => { const a = el('a'); a.href = URL.createObjectURL(b); a.download = `shipped-${YEAR}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1e4); });
+}
+
+// ---------- start ----------
+const winsOf = (t) => t.split('\n').map((x) => x.trim()).filter(Boolean).slice(0, 5);
+async function run(f) {
+  $('err').hidden = true; $('go').disabled = true; $('go').textContent = 'Reading your year…';
+  try {
+    data = await load(f);
+    slides = buildSlides(data, winsOf(f.w));
+    const q = new URLSearchParams(Object.entries(f).filter(([, v]) => v));
+    history.replaceState(null, '', '#' + q);
+    document.title = `${data.name}'s ${YEAR}, shipped`;
+    $('start').hidden = true; $('story').hidden = false; show(0); $('slide').focus();
+  } catch (e) {
+    $('err').textContent = e.status === 404 ? `GitHub has no user called "${f.gh}". Check the spelling.` : 'Could not reach the contribution service. Wait a minute, then try again.';
+    $('err').hidden = false;
+  }
+  $('go').disabled = false; $('go').textContent = 'Show my year';
+}
+$('start').onsubmit = (e) => { e.preventDefault(); run(Object.fromEntries(['gh', 'dev', 'cf', 'w'].map((k) => [k, $(k).value.trim().replace(k === 'w' ? '' : /^@/, '')]))); };
+$('next').onclick = () => show(at + 1);
+$('back').onclick = () => show(at - 1);
+$('story').onclick = (e) => { if (!e.target.closest('button, a') && !String(getSelection())) show(at + (e.clientX < innerWidth / 3 ? -1 : 1)); };
+addEventListener('keydown', (e) => { if ($('story').hidden) return; if (e.key === 'ArrowRight') show(at + 1); if (e.key === 'ArrowLeft') show(at - 1); });
+addEventListener('resize', () => { if (data) arrange(slides[at].draw, data.stats); });
+addEventListener('hashchange', () => location.reload());
+const q = new URLSearchParams(location.hash.slice(1));
+['gh', 'dev', 'cf', 'w'].forEach((k) => { $(k).value = q.get(k) || ''; });
+if (q.get('gh')) $('start').requestSubmit();
+</script>
+</body>
+</html>
